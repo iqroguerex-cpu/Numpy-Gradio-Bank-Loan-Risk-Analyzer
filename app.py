@@ -1,128 +1,134 @@
 import numpy as np
-import gradio as gr
+import pandas as pd
+import streamlit as st
+import matplotlib.pyplot as plt
+
+st.set_page_config(page_title="Bank Loan Risk Analyzer", layout="centered")
+
+st.title("🏦 Bank Loan Risk Analyzer")
+
+# -------------------------------
+# Generate Applicants
+# -------------------------------
+st.header("🎲 Generate Applicants")
+
+n = st.number_input("Number of Applicants", min_value=1, value=10)
+
+if st.button("Generate Applicants"):
+    names = np.array([f"Applicant {i+1}" for i in range(int(n))])
+
+    income = np.random.randint(30000, 150001, size=int(n))
+    loan = np.random.randint(10000, 200001, size=int(n))
+    credit = np.random.randint(300, 851, size=int(n))
+    years = np.random.randint(0, 31, size=int(n))
+
+    df = pd.DataFrame({
+        "Applicant": names,
+        "Income": income,
+        "Loan": loan,
+        "Credit Score": credit,
+        "Years Employed": years
+    })
+
+    st.session_state["data"] = df
+
+# Display Data
+if "data" in st.session_state:
+    st.subheader("📋 Applicant Data")
+    st.dataframe(st.session_state["data"], use_container_width=True)
 
 
-def generate_applicants(n):
-    n = int(n)
-
-    names = np.array([f"Applicant {i + 1}" for i in range(n)])
-
-    income = np.random.randint(30000, 150001, size=(n, 1))
-    loan = np.random.randint(10000, 200001, size=(n, 1))
-    credit = np.random.randint(300, 851, size=(n, 1))
-    years = np.random.randint(0, 31, size=(n, 1))
-
-    table = np.column_stack((names, income, loan, credit, years))
-
-    return table, table
-
-
-def compute_risk(data):
-    data = np.array(data)
-
-    names = data[:, 0]
-    income = data[:, 1].astype(float)
-    loan = data[:, 2].astype(float)
-    credit = data[:, 3].astype(float)
-    years = data[:, 4].astype(float)
-
-    dti = loan / income
+# -------------------------------
+# Compute Risk
+# -------------------------------
+def compute_risk(df):
+    dti = df["Loan"] / df["Income"]
 
     risk = (
         dti * 0.5
-        + ((850 - credit) / 850) * 0.3
-        + (1 / (years + 1)) * 0.2
+        + ((850 - df["Credit Score"]) / 850) * 0.3
+        + (1 / (df["Years Employed"] + 1)) * 0.2
     )
 
-    return names, dti, risk
+    return dti, risk
 
 
-def financial_metrics(data):
-    names, dti, risk = compute_risk(data)
+# -------------------------------
+# Financial Metrics
+# -------------------------------
+st.header("📊 Financial Metrics")
 
-    return np.column_stack((names, dti, risk))
+if st.button("Compute DTI & Risk"):
+    if "data" not in st.session_state:
+        st.error("Generate data first!")
+    else:
+        df = st.session_state["data"].copy()
 
+        df["DTI"] = df["Loan"] / df["Income"]
+        df["Risk Score"] = compute_risk(df)[1]
 
-def risk_category(data):
-    names, _, risk = compute_risk(data)
+        st.dataframe(df[["Applicant", "DTI", "Risk Score"]])
 
-    category = np.where(
-        risk > 0.7, "High",
-        np.where(risk >= 0.4, "Medium", "Low")
-    )
-
-    return np.column_stack((names, risk.astype(float), category))
-
-
-def top_risky_applicants(data, percent):
-    percent = float(percent)
-
-    names, _, risk = compute_risk(data)
-
-    idx = np.argsort(risk)[::-1]
-
-    sorted_names = names[idx]
-    sorted_risk = risk[idx]
-
-    n = len(sorted_names)
-    count = int(np.ceil(n * percent / 100))
-
-    top_names = sorted_names[:count]
-    top_risk = sorted_risk[:count]
-
-    return np.column_stack((top_names, top_risk))
+        # 📊 Risk Distribution Chart
+        st.subheader("📊 Risk Score Distribution")
+        plt.figure()
+        plt.hist(df["Risk Score"])
+        st.pyplot(plt)
 
 
-with gr.Blocks(title="Bank Loan Risk Analyzer") as demo:
+# -------------------------------
+# Risk Category
+# -------------------------------
+st.header("⚠ Risk Category")
 
-    gr.Markdown("# 🏦 Bank Loan Risk Analyzer")
+if st.button("Classify Risk"):
+    if "data" not in st.session_state:
+        st.error("Generate data first!")
+    else:
+        df = st.session_state["data"].copy()
 
-    data_state = gr.State()
+        df["Risk Score"] = compute_risk(df)[1]
 
-    with gr.Row():
-        n_input = gr.Number(value=10, label="Number of Applicants")
-        generate_btn = gr.Button("Generate Applicants", variant="primary")
-
-    applicant_table = gr.Dataframe(
-        headers=["Applicant", "Income", "Loan", "Credit Score", "Years Employed"],
-        interactive=False
-    )
-
-    generate_btn.click(
-        generate_applicants,
-        inputs=n_input,
-        outputs=[data_state, applicant_table]
-    )
-
-    gr.Markdown("---")
-
-    with gr.Tab("📊 Financial Metrics"):
-        metrics_btn = gr.Button("Compute DTI & Risk", variant="primary")
-        metrics_output = gr.Dataframe(
-            headers=["Applicant", "DTI", "Risk Score"],
-            interactive=False
-        )
-        metrics_btn.click(financial_metrics, inputs=data_state, outputs=metrics_output)
-
-    with gr.Tab("⚠ Risk Category"):
-        category_btn = gr.Button("Classify Risk", variant="primary")
-        category_output = gr.Dataframe(
-            headers=["Applicant", "Risk Score", "Category"],
-            interactive=False
-        )
-        category_btn.click(risk_category, inputs=data_state, outputs=category_output)
-
-    with gr.Tab("🔥 Top Risky Applicants"):
-        percent_input = gr.Number(value=20, label="Top % Applicants")
-        top_btn = gr.Button("Find Top Risky", variant="primary")
-        top_output = gr.Dataframe(
-            headers=["Applicant", "Risk Score"],
-            interactive=False
-        )
-        top_btn.click(
-            top_risky_applicants,
-            inputs=[data_state, percent_input],
-            outputs=top_output
+        df["Category"] = np.where(
+            df["Risk Score"] > 0.7, "High",
+            np.where(df["Risk Score"] >= 0.4, "Medium", "Low")
         )
 
-demo.launch(theme=gr.themes.Soft())
+        st.dataframe(df[["Applicant", "Risk Score", "Category"]])
+
+        # 📊 Category Count Chart
+        st.subheader("📊 Risk Category Distribution")
+        counts = df["Category"].value_counts()
+
+        plt.figure()
+        plt.bar(counts.index, counts.values)
+        st.pyplot(plt)
+
+
+# -------------------------------
+# Top Risky Applicants
+# -------------------------------
+st.header("🔥 Top Risky Applicants")
+
+percent = st.number_input("Top % Applicants", value=20)
+
+if st.button("Find Top Risky"):
+    if "data" not in st.session_state:
+        st.error("Generate data first!")
+    else:
+        df = st.session_state["data"].copy()
+
+        df["Risk Score"] = compute_risk(df)[1]
+        df = df.sort_values(by="Risk Score", ascending=False)
+
+        count = int(np.ceil(len(df) * percent / 100))
+        top_df = df.head(count)
+
+        st.dataframe(top_df[["Applicant", "Risk Score"]])
+
+        # 📊 Top Risk Chart
+        st.subheader("📊 Top Risky Applicants")
+        plt.figure()
+        plt.bar(top_df["Applicant"], top_df["Risk Score"])
+        plt.xticks(rotation=45)
+        st.pyplot(plt)
