@@ -108,7 +108,7 @@ Risk score is calculated using:
 
 ## 👨‍💻 Author
 
-**Chinmay V Chatradamath**
+**Chinmay V Chatradamath.**
 
 ---
 
