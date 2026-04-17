@@ -1,4 +1,4 @@
-# 🏦 Bank Loan Risk Analyzer (Streamlit + Charts).
+# 🏦 Bank Loan Risk Analyzer (Streamlit + Charts)
 
 <p align="center">
 
